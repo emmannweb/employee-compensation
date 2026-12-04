@@ -6,7 +6,9 @@ import { DomainConflictError } from '@domain/errors/domain.errors';
 import { HttpExceptionFilter } from '@infrastructure/logging/http-exception.filter';
 import { EmployeeController } from '@presentation/controllers/employee.controller';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { PinoLogger } from 'nestjs-pino';
 import { Server } from 'node:net';
 import request from 'supertest';
@@ -41,10 +43,12 @@ describe('Employee HTTP API', () => {
   let app: INestApplication;
   let server: Server;
 
-  beforeAll(async () => {
+  const createTestApp = async (): Promise<INestApplication> => {
     const moduleRef = await Test.createTestingModule({
+      imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }])],
       controllers: [EmployeeController],
       providers: [
+        { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: CreateEmployeeUseCase, useValue: createEmployeeUseCase },
         { provide: ApplyCompensationUseCase, useValue: applyCompensationUseCase },
         { provide: FindEmployeesUseCase, useValue: findEmployeesUseCase },
@@ -52,11 +56,17 @@ describe('Employee HTTP API', () => {
       ],
     }).compile();
 
-    app = moduleRef.createNestApplication();
+    const testApp = moduleRef.createNestApplication();
+    testApp.setGlobalPrefix('api/v1');
+    testApp.useGlobalPipes(new ValidationPipe({ forbidNonWhitelisted: true, whitelist: true, transform: true }));
+    testApp.useGlobalFilters(new HttpExceptionFilter(logger as unknown as PinoLogger));
+    await testApp.init();
+    return testApp;
+  };
+
+  beforeAll(async () => {
+    app = await createTestApp();
     server = app.getHttpServer() as Server;
-    app.useGlobalPipes(new ValidationPipe({ forbidNonWhitelisted: true, whitelist: true, transform: true }));
-    app.useGlobalFilters(new HttpExceptionFilter(logger as unknown as PinoLogger));
-    await app.init();
   });
 
   afterAll(async () => {
@@ -68,7 +78,7 @@ describe('Employee HTTP API', () => {
   });
 
   it('creates an employee over HTTP', async () => {
-    const response = await request(server).post('/employees').send(validEmployee).expect(201);
+    const response = await request(server).post('/api/v1/employees').send(validEmployee).expect(201);
 
     expect(response.text).toContain(employeeId);
     expect(createEmployeeUseCase.execute).toHaveBeenCalledWith(expect.objectContaining(validEmployee));
@@ -76,7 +86,7 @@ describe('Employee HTTP API', () => {
 
   it('returns a concise 400 response for invalid employee input', async () => {
     const response = await request(server)
-      .post('/employees')
+      .post('/api/v1/employees')
       .send({ ...validEmployee, birthDate: 'not-a-date' })
       .expect(400);
 
@@ -84,13 +94,13 @@ describe('Employee HTTP API', () => {
       status: 'error',
       statusCode: 400,
       error: 'Bad Request',
-      path: '/employees',
+      path: '/api/v1/employees',
     });
     expect(createEmployeeUseCase.execute).not.toHaveBeenCalled();
   });
 
   it('returns 400 when the compensation amount is zero', async () => {
-    await request(server).post(`/employees/${employeeId}/compensations`).send({ type: 'BASE_SALARY', amount: 0, currency: 'USD' }).expect(400);
+    await request(server).post(`/api/v1/employees/${employeeId}/compensations`).send({ type: 'BASE_SALARY', amount: 0, currency: 'USD' }).expect(400);
 
     expect(applyCompensationUseCase.execute).not.toHaveBeenCalled();
   });
@@ -98,7 +108,7 @@ describe('Employee HTTP API', () => {
   it('returns 409 when an employee email conflicts with an existing employee', async () => {
     createEmployeeUseCase.execute.mockRejectedValueOnce(new DomainConflictError('An employee with this email already exists.'));
 
-    const response = await request(server).post('/employees').send(validEmployee).expect(409);
+    const response = await request(server).post('/api/v1/employees').send(validEmployee).expect(409);
 
     expect(response.body).toMatchObject({
       status: 'error',
@@ -109,6 +119,29 @@ describe('Employee HTTP API', () => {
   });
 
   it('returns 400 for a malformed employee UUID', async () => {
-    await request(server).get('/employees/not-a-uuid').expect(400);
+    await request(server).get('/api/v1/employees/not-a-uuid').expect(400);
+  });
+
+  it('limits clients to 60 requests per minute', async () => {
+    const rateLimitApp = await createTestApp();
+    const rateLimitServer = rateLimitApp.getHttpServer() as Server;
+    try {
+      let response: { status: number; body: unknown } | undefined;
+      for (let count = 0; count < 61; count += 1) {
+        response = await request(rateLimitServer).get('/api/v1/employees');
+        if (count < 60) {
+          expect(response.status).toBe(200);
+        }
+      }
+
+      expect(response?.status).toBe(429);
+      expect(response?.body).toMatchObject({
+        status: 'error',
+        statusCode: 429,
+        path: '/api/v1/employees',
+      });
+    } finally {
+      await rateLimitApp.close();
+    }
   });
 });

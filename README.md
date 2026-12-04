@@ -104,8 +104,11 @@ Dead-lettered messages currently require operator intervention; there is no API 
 ## API
 
 The local API listens on port `3000` by default. Interactive Swagger documentation is available at [`/api`](http://localhost:3000/api).
+All employee endpoints are versioned under `/api/v1`.
 
-### `POST /employees`
+The API allows **60 requests per minute per client IP**. Requests over the limit receive `429 Too Many Requests`. The default limiter uses in-memory storage; deployments with multiple API instances should use a shared throttling store for a consistent limit.
+
+### `POST /api/v1/employees`
 
 Create an employee. Dates use `YYYY-MM-DD`; employees must be at least 18 years old, and the contract date cannot be in the future.
 
@@ -129,7 +132,7 @@ Request:
 
 Success: `201 Created`, returning the employee UUID as a string.
 
-### `GET /employees`
+### `GET /api/v1/employees`
 
 Return a paginated employee list.
 
@@ -138,7 +141,7 @@ Return a paginated employee list.
 | `pageNumber`    | `1`     | Positive integer          |
 | `pageSize`      | `10`    | Integer from `1` to `100` |
 
-Example: `GET /employees?pageNumber=1&pageSize=10`
+Example: `GET /api/v1/employees?pageNumber=1&pageSize=10`
 
 ```json
 {
@@ -165,7 +168,7 @@ Example: `GET /employees?pageNumber=1&pageSize=10`
 }
 ```
 
-### `GET /employees/:id`
+### `GET /api/v1/employees/:id`
 
 Return an employee and their compensations. The path parameter must be a UUID v4.
 
@@ -197,7 +200,7 @@ Return an employee and their compensations. The path parameter must be a UUID v4
 
 Returns `404 Not Found` when the employee does not exist.
 
-### `POST /employees/:id/compensations`
+### `POST /api/v1/employees/:id/compensations`
 
 Add a compensation or update the employee's existing compensation of the same type. Amounts must be positive.
 
@@ -225,7 +228,7 @@ details.
   "error": "Conflict",
   "message": "An employee with this email already exists.",
   "timestamp": "2026-11-23T12:00:00.000Z",
-  "path": "/employees",
+  "path": "/api/v1/employees",
   "requestId": "request-123"
 }
 ```
