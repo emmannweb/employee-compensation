@@ -1,7 +1,7 @@
-import { ApplyCompensationUseCase } from '@application/use-cases/apply-compensation.use-case';
-import { CreateEmployeeUseCase } from '@application/use-cases/create-employee.use-case';
-import { FindEmployeeByIdUseCase } from '@application/use-cases/find-employee-by-id.use-case';
-import { FindEmployeesUseCase } from '@application/use-cases/find-employees.use-case';
+import { ApplyCompensationUseCase } from '@application/use-cases/employee/apply-compensation.use-case';
+import { CreateEmployeeUseCase } from '@application/use-cases/employee/create-employee.use-case';
+import { FindEmployeeByIdUseCase } from '@application/use-cases/employee/find-employee-by-id.use-case';
+import { FindEmployeesUseCase } from '@application/use-cases/employee/find-employees.use-case';
 import { DomainConflictError } from '@domain/errors/domain.errors';
 import { HttpExceptionFilter } from '@infrastructure/logging/http-exception.filter';
 import { EmployeeController } from '@presentation/controllers/employee.controller';

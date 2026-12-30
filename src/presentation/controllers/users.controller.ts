@@ -1,13 +1,14 @@
 import { Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Put, Body, Req } from '@nestjs/common';
-import { ApiBearerAuth, ApiForbiddenResponse, ApiNoContentResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
-import { GetCurrentUserUseCase } from '@application/use-cases/get-current-user.use-case';
-import { ManageAccessControlUseCase } from '@application/use-cases/manage-access-control.use-case';
+import { ApiBearerAuth, ApiForbiddenResponse, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { GetCurrentUserUseCase } from '@application/use-cases/user/get-current-user.use-case';
+import { ManageAccessControlUseCase } from '@application/use-cases/role/manage-access-control.use-case';
 import { Permission } from '@domain/service/authorization.service';
 import { RequirePermissions } from '@infrastructure/authorization/require-permissions.decorator';
 import { AuthenticatedPrincipal } from '@infrastructure/authentication/authenticated-principal';
-import { AssignUserRoleDto } from '@application/dtos/auth/assign-user-role.dto';
+import { AssignUserRoleDto } from '@application/dtos/role/assign-user-role.dto';
 import { UpdateUserStatusDto } from '@application/dtos/auth/update-user-status.dto';
 import { Request } from 'express';
+import { UserSummaryDto } from '@application/dtos/user/user-summary.dto';
 
 type AuthenticatedRequest = Request & {
   id?: string | number;
@@ -38,7 +39,8 @@ export class UsersController {
   @Get()
   @RequirePermissions(Permission.USERS_READ)
   @ApiOperation({ summary: 'List local users and their assigned roles' })
-  async listUsers() {
+  @ApiOkResponse({ type: UserSummaryDto, isArray: true })
+  async listUsers(): Promise<UserSummaryDto[]> {
     return this.accessControl.listUsers();
   }
 

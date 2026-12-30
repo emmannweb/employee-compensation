@@ -3,11 +3,11 @@ import { Controller, Post, Body, Param, HttpCode, HttpStatus, Get, Query, ParseU
 import { ApiBearerAuth, ApiForbiddenResponse, ApiOkResponse, ApiOperation, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { EmployeeQueryDto } from '@application/dtos/employee/employee-query.dto';
 import { PaginatedResponseDto } from '@shared/pagination/paginated-response.dto';
-import { FindEmployeesUseCase } from '@application/use-cases/find-employees.use-case';
-import { FindEmployeeByIdUseCase } from '@application/use-cases/find-employee-by-id.use-case';
+import { FindEmployeesUseCase } from '@application/use-cases/employee/find-employees.use-case';
+import { FindEmployeeByIdUseCase } from '@application/use-cases/employee/find-employee-by-id.use-case';
 import { EmployeeDetailsDto } from '@application/dtos/employee/employee-details.dto';
-import { CreateEmployeeUseCase } from '@application/use-cases/create-employee.use-case';
-import { ApplyCompensationUseCase } from '@application/use-cases/apply-compensation.use-case';
+import { CreateEmployeeUseCase } from '@application/use-cases/employee/create-employee.use-case';
+import { ApplyCompensationUseCase } from '@application/use-cases/employee/apply-compensation.use-case';
 import { ApplyCompDto } from '@application/dtos/compensation/apply-compensation';
 import { ApiPaginatedResponse } from '@infrastructure/decorators/paginated-response.decorator';
 import { GetEmployeeDto } from '@application/dtos/employee/get-employee.dto';

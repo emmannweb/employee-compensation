@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { LoadUserPermissionsUseCase } from '@application/use-cases/load-user-permissions.use-case';
+import { LoadUserPermissionsUseCase } from '@application/use-cases/permissions/load-user-permissions.use-case';
 import { AuthorizationService, PermissionCode } from '@domain/service/authorization.service';
 import { AuthenticatedPrincipal } from '@infrastructure/authentication/authenticated-principal';
 import { REQUIRED_PERMISSIONS } from '@infrastructure/authorization/require-permissions.decorator';

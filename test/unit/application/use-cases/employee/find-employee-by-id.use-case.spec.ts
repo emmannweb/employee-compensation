@@ -1,4 +1,4 @@
-import { FindEmployeeByIdUseCase } from '@application/use-cases/find-employee-by-id.use-case';
+import { FindEmployeeByIdUseCase } from '@application/use-cases/employee/find-employee-by-id.use-case';
 import { Employee } from '@domain/entities/employee.entity';
 import { CompensationType } from '@domain/enums/compensation-type.enum';
 import { EMPLOYEE_REPOSITORY } from '@domain/tokens/employee.repository.token';

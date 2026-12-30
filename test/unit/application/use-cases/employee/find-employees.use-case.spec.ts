@@ -1,4 +1,4 @@
-import { FindEmployeesUseCase } from '@application/use-cases/find-employees.use-case';
+import { FindEmployeesUseCase } from '@application/use-cases/employee/find-employees.use-case';
 import { Employee } from '@domain/entities/employee.entity';
 import { EMPLOYEE_REPOSITORY } from '@domain/tokens/employee.repository.token';
 import { Address } from '@domain/value-objects/address.vo';

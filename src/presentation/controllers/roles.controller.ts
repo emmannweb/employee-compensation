@@ -1,12 +1,13 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put, Req } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiForbiddenResponse, ApiNoContentResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiForbiddenResponse, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { Request } from 'express';
-import { ManageAccessControlUseCase } from '@application/use-cases/manage-access-control.use-case';
+import { ManageAccessControlUseCase } from '@application/use-cases/role/manage-access-control.use-case';
 import { Permission } from '@domain/service/authorization.service';
 import { RequirePermissions } from '@infrastructure/authorization/require-permissions.decorator';
 import { AuthenticatedPrincipal } from '@infrastructure/authentication/authenticated-principal';
-import { CreateRoleDto } from '@application/dtos/auth/create-role.dto';
-import { ReplaceRolePermissionsDto } from '@application/dtos/auth/replace-role-permissions.dto';
+import { CreateRoleDto } from '@application/dtos/role/create-role.dto';
+import { ReplaceRolePermissionsDto } from '@application/dtos/role/replace-role-permissions.dto';
+import { RoleSummaryDto } from '@application/dtos/role/role-summary.dto';
 
 type AuthenticatedRequest = Request & {
   id?: string | number;
@@ -28,7 +29,8 @@ export class RolesController {
   @Get()
   @RequirePermissions(Permission.ROLES_READ)
   @ApiOperation({ summary: 'List roles and registered permissions' })
-  async listRoles() {
+  @ApiOkResponse({ type: RoleSummaryDto, isArray: true })
+  async listRoles(): Promise<RoleSummaryDto[]> {
     return this.accessControl.listRoles();
   }
 

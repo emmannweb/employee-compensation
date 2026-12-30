@@ -1,5 +1,5 @@
-import { ManageAccessControlUseCase } from '@application/use-cases/manage-access-control.use-case';
-import { AccessControlRepository } from '@domain/repositories/access-control-repository';
+import { ManageAccessControlUseCase } from '@application/use-cases/role/manage-access-control.use-case';
+import { AccessControlRepository, RoleSummary } from '@domain/repositories/access-control-repository';
 import { RolePermissionCacheRefresherPort } from '@application/ports/role-permission-cache-refresher.port';
 
 describe('ManageAccessControlUseCase', () => {
@@ -47,6 +47,31 @@ describe('ManageAccessControlUseCase', () => {
     await useCase.replaceRolePermissions('role-1', ['employees:read'], 'admin-1', 'request-1');
 
     expect(refresh).toHaveBeenCalledWith('role-1', '5', '4');
+  });
+
+  it('maps listed roles to DTOs without losing bigint permission versions', async () => {
+    const roles: RoleSummary[] = [
+      {
+        id: 'role-1',
+        name: 'administrator',
+        description: 'Administrative access',
+        active: true,
+        permissionsVersion: '9007199254740993',
+        permissions: ['employees:read'],
+      },
+    ];
+    jest.spyOn(repository, 'listRoles').mockResolvedValue(roles);
+
+    await expect(useCase.listRoles()).resolves.toEqual([
+      {
+        id: 'role-1',
+        name: 'administrator',
+        description: 'Administrative access',
+        active: true,
+        permissionsVersion: '9007199254740993',
+        permissions: ['employees:read'],
+      },
+    ]);
   });
 
   it('reports that the database change committed when Redis refresh fails', async () => {

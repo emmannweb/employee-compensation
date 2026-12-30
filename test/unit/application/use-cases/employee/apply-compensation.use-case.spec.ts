@@ -1,4 +1,4 @@
-import { ApplyCompensationUseCase } from '@application/use-cases/apply-compensation.use-case';
+import { ApplyCompensationUseCase } from '@application/use-cases/employee/apply-compensation.use-case';
 import { Employee } from '@domain/entities/employee.entity';
 import { CompensationType } from '@domain/enums/compensation-type.enum';
 import { EMPLOYEE_REPOSITORY } from '@domain/tokens/employee.repository.token';

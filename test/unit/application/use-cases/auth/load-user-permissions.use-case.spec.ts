@@ -1,4 +1,4 @@
-import { LoadUserPermissionsUseCase } from '@application/use-cases/load-user-permissions.use-case';
+import { LoadUserPermissionsUseCase } from '@application/use-cases/permissions/load-user-permissions.use-case';
 import { AccessControlRepository } from '@domain/repositories/access-control-repository';
 import { RolePermissionCachePort } from '@application/ports/role-permission-cache.port';
 

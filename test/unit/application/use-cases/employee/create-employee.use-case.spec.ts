@@ -1,4 +1,4 @@
-import { CreateEmployeeUseCase } from '@application/use-cases/create-employee.use-case';
+import { CreateEmployeeUseCase } from '@application/use-cases/employee/create-employee.use-case';
 import { Employee } from '@domain/entities/employee.entity';
 import { EMPLOYEE_REPOSITORY } from '@domain/tokens/employee.repository.token';
 import { Test, TestingModule } from '@nestjs/testing';

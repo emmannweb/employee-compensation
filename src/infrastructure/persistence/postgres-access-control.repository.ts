@@ -34,25 +34,6 @@ interface RolePermissionRow {
   permissions: string[];
 }
 
-interface UserSummaryRow {
-  id: string;
-  issuer: string;
-  subject: string;
-  email: string | null;
-  status: 'active' | 'disabled';
-  roleId: string | null;
-  roleName: string | null;
-}
-
-interface RoleSummaryRow {
-  id: string;
-  name: string;
-  description: string;
-  active: boolean;
-  permissionsVersion: string;
-  permissions: string[];
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -187,7 +168,7 @@ export class PostgresAccessControlRepository implements AccessControlRepository 
   }
 
   async getUserById(userId: string): Promise<UserSummary | null> {
-    const [row] = queryRows<UserSummaryRow>(
+    const [row] = queryRows<UserSummary>(
       await this.dataSource.query(
         `SELECT
          u.id,
@@ -207,7 +188,7 @@ export class PostgresAccessControlRepository implements AccessControlRepository 
   }
 
   async listUsers(): Promise<UserSummary[]> {
-    return queryRows<UserSummaryRow>(
+    return queryRows<UserSummary>(
       await this.dataSource.query(
         `SELECT
          u.id,
@@ -225,7 +206,7 @@ export class PostgresAccessControlRepository implements AccessControlRepository 
   }
 
   async listRoles(): Promise<RoleSummary[]> {
-    const rows = queryRows<RoleSummaryRow>(
+    const rows = queryRows<RoleSummary>(
       await this.dataSource.query(
         `SELECT
          r.id,

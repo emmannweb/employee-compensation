@@ -1,10 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AccessControlRepository, RoleSummary, UserSummary } from '@domain/repositories/access-control-repository';
+import { AccessControlRepository, RoleSummary } from '@domain/repositories/access-control-repository';
 import { ACCESS_CONTROL_REPOSITORY } from '@domain/tokens/access-control.repository.token';
 import { ROLE_PERMISSION_CACHE_REFRESHER } from '@application/ports/application.tokens';
 import { RolePermissionCacheRefresherPort } from '@application/ports/role-permission-cache-refresher.port';
 import { isPermissionCode } from '@domain/service/authorization.service';
 import { AccessControlConflictError, RolePermissionCacheRefreshError } from '@domain/errors/authentication.errors';
+import { RoleSummaryDto } from '@application/dtos/role/role-summary.dto';
+import { RoleSummaryDtoMapper } from '@application/mappers/role-summary.dto-mapper';
+import { UserSummaryDto } from '@application/dtos/user/user-summary.dto';
 
 const ROLE_NAME_PATTERN = /^[a-z][a-z0-9_-]{1,63}$/;
 
@@ -15,12 +18,13 @@ export class ManageAccessControlUseCase {
     @Inject(ROLE_PERMISSION_CACHE_REFRESHER) private readonly cacheRefresher: RolePermissionCacheRefresherPort,
   ) {}
 
-  listUsers(): Promise<UserSummary[]> {
+  listUsers(): Promise<UserSummaryDto[]> {
     return this.repository.listUsers();
   }
 
-  listRoles(): Promise<RoleSummary[]> {
-    return this.repository.listRoles();
+  async listRoles(): Promise<RoleSummaryDto[]> {
+    const roles = await this.repository.listRoles();
+    return roles.map(role => RoleSummaryDtoMapper.toDto(role));
   }
 
   async createRole(name: string, description: string, actorUserId: string, requestId: string): Promise<RoleSummary> {

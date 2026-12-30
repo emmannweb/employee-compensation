@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, ServiceU
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
-import { AuthenticateUserUseCase } from '@application/use-cases/authenticate-user.use-case';
+import { AuthenticateUserUseCase } from '@application/use-cases/user/authenticate-user.use-case';
 import { IdentityProviderUnavailableError, InvalidAccessTokenError } from '@domain/errors/authentication.errors';
 import { IS_PUBLIC_ROUTE } from '@infrastructure/authentication/public.decorator';
 import { AuthenticatedPrincipal } from '@infrastructure/authentication/authenticated-principal';
