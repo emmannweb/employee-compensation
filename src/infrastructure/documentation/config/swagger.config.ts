@@ -4,7 +4,12 @@ import { SWAGGER_API_ROOT, SWAGGER_API_NAME, SWAGGER_API_DESCRIPTION, SWAGGER_AP
 import { addSwaggerTags } from '@infrastructure/documentation/config/swagger-tags.config';
 
 export function setupSwagger(app: INestApplication): void {
-  let config = new DocumentBuilder().setTitle(SWAGGER_API_NAME).setDescription(SWAGGER_API_DESCRIPTION).setVersion(SWAGGER_API_CURRENT_VERSION);
+  let config = new DocumentBuilder()
+    .setTitle(SWAGGER_API_NAME)
+    .setDescription(SWAGGER_API_DESCRIPTION)
+    .setVersion(SWAGGER_API_CURRENT_VERSION)
+    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }, 'access-token')
+    .addSecurityRequirements('access-token');
 
   config = addSwaggerTags(config);
 

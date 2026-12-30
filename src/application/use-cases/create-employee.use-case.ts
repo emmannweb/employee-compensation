@@ -5,7 +5,7 @@ import { BirthDate } from '@domain/value-objects/birth-date.vo';
 import { ContractDate } from '@domain/value-objects/contract-date.vo';
 import { IEmployeeRepository } from '@domain/repositories/employee-repository';
 import { EMPLOYEE_REPOSITORY } from '@domain/tokens/employee.repository.token';
-import { CreateEmployeeDto } from '@shared/dtos/employee/create-employee.dto';
+import { CreateEmployeeDto } from '@application/dtos/employee/create-employee.dto';
 
 @Injectable()
 export class CreateEmployeeUseCase {

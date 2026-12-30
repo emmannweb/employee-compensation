@@ -2,7 +2,7 @@ import { CreateEmployeeUseCase } from '@application/use-cases/create-employee.us
 import { Employee } from '@domain/entities/employee.entity';
 import { EMPLOYEE_REPOSITORY } from '@domain/tokens/employee.repository.token';
 import { Test, TestingModule } from '@nestjs/testing';
-import { CreateEmployeeDto } from '@shared/dtos/employee/create-employee.dto';
+import { CreateEmployeeDto } from '@application/dtos/employee/create-employee.dto';
 
 describe('CreateEmployeeUseCase', () => {
   let service: CreateEmployeeUseCase;

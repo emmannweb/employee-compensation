@@ -5,8 +5,9 @@
 Plan authenticated access to API resources using Zitadel as the OIDC token issuer and role-based authorization. Each permission uses the canonical `resource:action` name format (for example,
 `employees:read`).
 
-This is a proposal for review, not an implementation. The application currently has no user or authorization model. It is a NestJS API using PostgreSQL/TypeORM, with Swagger UI and Docker Compose for
-local PostgreSQL.
+This document records the approved authentication and authorization design and serves as an implementation reference. The API implements Zitadel JWT verification, local user provisioning, role-based
+permissions, guarded resources, administrator endpoints, and Redis permission caching. Deployment-specific Zitadel settings and applying migrations to a target database remain environment/deployment
+responsibilities.
 
 ## Goals
 
@@ -115,23 +116,9 @@ Possible Nest modules are `AuthModule`, `AuthorizationModule`, and `UsersModule`
 contracts. User endpoints may include `GET /users/me` and administrator-only user lookup, role assignment, and role permission-management endpoints. Do not allow users to assign a role to themselves;
 audit administrative changes.
 
-For example, the authorization metadata can be applied at a controller or route level. This illustrates the pattern; it is not an existing project endpoint:
-
-```ts
-@Controller('orders')
-@UseGuards(JwtAuthGuard, PermissionsGuard)
-export class OrdersController {
-  @Post(':id/refund')
-  @RequirePermissions(Permission.ORDERS_REFUND)
-  refundOrder(@Param('id') id: string) {
-    return { orderId: id, status: 'refund_initiated' };
-  }
-}
-```
-
-In this example, `JwtAuthGuard` validates the Zitadel-issued access token and resolves the local user. `PermissionsGuard` checks that user's role grants `orders:refund`. Guards/decorators are NestJS
-presentation adapters; token verification and permission lookup are delegated to application ports/use cases. Choose either global guards with explicit public-route metadata or controller/route-scoped
-guards, and ensure every protected route is covered without accidentally registering duplicate checks.
+Apply authorization metadata at a controller or route level. The JWT guard validates the Zitadel-issued access token and resolves the local user. The permissions guard checks that user's role grants
+the required permission. Guards and decorators are NestJS infrastructure adapters; token verification and permission lookup are delegated to application ports/use cases. Choose either global guards
+with explicit public-route metadata or controller/route-scoped guards, and ensure every protected route is covered without accidentally registering duplicate checks.
 
 ### Request enforcement
 
@@ -160,26 +147,26 @@ storage/recovery of obsolete entries; it is not the revocation delay. It may be 
 ### Administrator change flow
 
 1. In one PostgreSQL transaction, update `users.role_id` for a user-role assignment, or update `role_permissions` and increment that role's `permissions_version` for a role permission change.
-   Initialize the version to `1` and increment it atomically only when the permission set changes. Write the corresponding audit record in the same transaction. Record a cache-refresh event in a
-   durable outbox in that transaction for recovery if Redis is unavailable; reuse the existing outbox only if its event handling supports this purpose.
+   Initialize the version to `1` and increment it atomically only when the permission set changes. Write the corresponding audit record in the same transaction.
 2. Commit the transaction.
 3. Immediately after commit, invalidate/delete the old versioned Redis key, then synchronously load the committed permission set for the affected role and write it under its current versioned key with
    the configured TTL. For a user-role assignment, warm the assigned role's current permission key. Await the Redis acknowledgement before returning ordinary success to the administrator.
-4. Mark the refresh event complete. If the synchronous refresh fails, leave the durable event pending for retry and return an explicit outcome that says the database change committed but cache refresh
-   is pending; do not imply the transaction rolled back or return an unqualified success.
+4. If the synchronous refresh fails, return an explicit outcome that says the database change committed but cache refresh failed. Do not imply that the PostgreSQL transaction rolled back or return an
+   unqualified success. Redis availability does not require a durable authorization-specific retry queue because PostgreSQL fallback remains authoritative.
 
 The versioned key also handles concurrent requests safely: a request that began before the transaction commits may finish with the old version or repopulate the old key, but after commit new
 authorization checks read the new version from PostgreSQL and cannot use an old Redis key. If Redis is unavailable, authorization falls back to PostgreSQL; if PostgreSQL is unavailable (so the current
-user role/version cannot be checked), fail closed. A retry worker should process pending refresh events, and refresh operations must be idempotent. Do not rely on Redis Pub/Sub alone for durable
-recovery or use `KEYS` scans for invalidation.
+user role/version cannot be checked), fail closed. Refresh operations must be idempotent. Do not rely on Redis Pub/Sub alone for cache consistency or use `KEYS` scans for invalidation.
 
 Role assignment does not require a new login or permission claims in a token. The next protected API request resolves the user's current role from PostgreSQL and uses that role's current Redis
 permission entry (or repopulates it from the database). An already-running request authorized before the administrator's transaction commits may complete; revocation does not cancel in-flight work.
 
 ### Docker Compose
 
-Add Redis to Docker Compose for development and integration tests with a pinned image, health check, environment-based connection settings, and no public network exposure by default. Treat it as
-disposable cache state; production Redis needs separate operational design, and Compose is not a production high-availability strategy.
+Add Redis and a local Zitadel deployment to Docker Compose for development and integration tests. Pin image versions, include health checks, and bind local service ports to loopback only. Keep
+Zitadel's database separate from the application's PostgreSQL database. The API should connect to Zitadel over the host-published local endpoint, while Zitadel's PostgreSQL and internal login/proxy
+traffic stay on the Compose network. Use local-only development secrets and never reuse them outside that environment. Treat Redis as disposable cache state; production identity, database, and cache
+services need separate operational design, and Compose is not a production high-availability strategy.
 
 ## Swagger / OpenAPI
 
@@ -253,10 +240,9 @@ accounts are denied.
 - Select global guards plus explicit public metadata or scoped controller guards; ensure every protected endpoint is covered exactly once.
 - Protect employee and compensation routes with the approved permission codes.
 - Add administrator-only endpoints/use cases for user role assignment and role permission changes. Protect these with permissions of their own and audit each successful change.
-- In a transaction, persist each role-permission change, increment `permissions_version` only when the permission set changes, write the audit record, and enqueue a durable cache-refresh event. After
-  commit, invalidate the old versioned key, synchronously populate the new versioned Redis entry, and await acknowledgement before returning ordinary success. Warm the assigned role's permission entry
-  after a user-role assignment.
-- If Redis refresh fails after the database commit, preserve the pending refresh event for retry and clearly report that the database change committed but cache refresh is pending. Authorization must
+- In a transaction, persist each role-permission change, increment `permissions_version` only when the permission set changes, and write the audit record. After commit, invalidate the old versioned
+  key, synchronously populate the new versioned Redis entry, and await acknowledgement before returning ordinary success. Warm the assigned role's permission entry after a user-role assignment.
+- If Redis refresh fails after the database commit, clearly report that the database change committed but cache refresh failed. Authorization must
   still use the new database version and fall back to PostgreSQL rather than use a stale cache entry.
 - Apply record-level ownership/department policies in the relevant use case when required; a general `employees:read` grant alone may not establish record scope.
 - Read authorization state from the primary database, not a lagging replica, to preserve the agreed next-check revocation behavior.
@@ -271,8 +257,8 @@ pass. A committed admin change affects the next authorization check.
 - Add the OpenAPI bearer scheme and annotate protected operations with `401`/`403` responses; document permissions without placing real tokens in Swagger.
 - Add unit tests for token-verifier adapter behavior, identity resolution, permission evaluation, and compensation-specific policies.
 - Add API/e2e tests for first login without a role, role assignment, allowed and denied routes, invalid tokens, disabled users, and permission changes taking effect on the next request.
-- Add cache tests for versioned keys, TTL expiry followed by cache-aside reload, the 300-second maximum TTL, synchronous post-commit refresh, concurrent stale-fill races, Redis failure/fallback, and
-  durable refresh retries.
+- Add cache tests for versioned keys, TTL expiry followed by cache-aside reload, the 300-second maximum TTL, synchronous post-commit refresh, concurrent stale-fill races, and Redis
+  failure/fallback. Authorization cache refresh must not rely on an authorization-specific durable outbox.
 - Use test keys/JWKS fixtures or a stub token-verifier port in automated tests; add optional Zitadel-backed local e2e tests for real JWKS behavior/key rotation.
 - Document Zitadel app/client setup, API audience, required environment variables, local startup, migrations, and test commands.
 - Add Redis to the local Compose stack and document its connection settings and health check.

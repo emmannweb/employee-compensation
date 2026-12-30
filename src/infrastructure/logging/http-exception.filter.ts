@@ -3,6 +3,7 @@ import { STATUS_CODES } from 'node:http';
 import { Request, Response } from 'express';
 import { PinoLogger } from 'nestjs-pino';
 import { DomainConflictError, DomainValidationError } from '@domain/errors/domain.errors';
+import { AccessControlConflictError, AccessControlNotFoundError, RolePermissionCacheRefreshError } from '@domain/errors/authentication.errors';
 
 type ErrorMessage = string | string[];
 
@@ -14,6 +15,10 @@ interface ErrorResponseBody {
   timestamp: string;
   path: string;
   requestId?: string;
+  details?: {
+    databaseChangeCommitted: true;
+    cacheRefresh: 'failed';
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -54,7 +59,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
     };
 
     if (statusCode >= 500) {
-      this.logger.error({ ...context, err: this.toLoggableError(exception) }, 'Unhandled request exception');
+      this.logger.error(
+        {
+          ...context,
+          err: this.toLoggableError(exception),
+          ...(exception instanceof RolePermissionCacheRefreshError ? { cacheRefreshFailure: true } : {}),
+        },
+        'Unhandled request exception',
+      );
     } else {
       this.logger.warn(context, 'Request failed');
     }
@@ -67,6 +79,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
       path,
       ...(requestId ? { requestId } : {}),
+      ...(exception instanceof RolePermissionCacheRefreshError
+        ? {
+            details: {
+              databaseChangeCommitted: true as const,
+              cacheRefresh: 'failed' as const,
+            },
+          }
+        : {}),
     };
 
     response.status(statusCode).json(body);
@@ -75,6 +95,15 @@ export class HttpExceptionFilter implements ExceptionFilter {
   private getStatusCode(exception: unknown): number {
     if (exception instanceof DomainConflictError) {
       return HttpStatus.CONFLICT;
+    }
+    if (exception instanceof AccessControlConflictError) {
+      return HttpStatus.CONFLICT;
+    }
+    if (exception instanceof AccessControlNotFoundError) {
+      return HttpStatus.NOT_FOUND;
+    }
+    if (exception instanceof RolePermissionCacheRefreshError) {
+      return HttpStatus.SERVICE_UNAVAILABLE;
     }
     if (exception instanceof HttpException) {
       return exception.getStatus();
@@ -101,11 +130,17 @@ export class HttpExceptionFilter implements ExceptionFilter {
   }
 
   private getMessage(exception: unknown, statusCode: number): ErrorMessage {
+    if (exception instanceof RolePermissionCacheRefreshError) {
+      return exception.message;
+    }
     if (statusCode >= 500) {
       return 'Internal server error';
     }
 
     if (exception instanceof DomainConflictError || exception instanceof DomainValidationError) {
+      return exception.message;
+    }
+    if (exception instanceof AccessControlConflictError || exception instanceof AccessControlNotFoundError) {
       return exception.message;
     }
 

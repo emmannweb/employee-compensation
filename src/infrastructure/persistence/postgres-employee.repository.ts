@@ -1,5 +1,5 @@
 import { Employee } from '@domain/entities/employee.entity';
-import { IEmployeeRepository } from '@domain/repositories/employee-repository';
+import { EmployeeQueryCriteria, IEmployeeRepository } from '@domain/repositories/employee-repository';
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { EmployeeOrmEntity } from './postgres/employee.orm-entity';
@@ -7,7 +7,6 @@ import { EmployeeMapper } from './mappers/employee.mapper';
 import { OutboxOrmEntity } from './postgres/outbox.orm-entity';
 import { DomainConflictError } from '@domain/errors/domain.errors';
 import { QueryFailedError } from 'typeorm';
-import { EmployeeQueryDto } from '@shared/dtos/employee/employee-query.dto';
 import { PaginatedResponseDto } from '@shared/pagination/paginated-response.dto';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -36,7 +35,7 @@ export class PostgresEmployeeRepository implements IEmployeeRepository {
     return record ? EmployeeMapper.toDomain(record) : null;
   }
 
-  async find(request: EmployeeQueryDto): Promise<PaginatedResponseDto<Employee>> {
+  async find(request: EmployeeQueryCriteria): Promise<PaginatedResponseDto<Employee>> {
     const pageNumber = request.pageNumber ?? 1;
     const pageSize = request.pageSize ?? 10;
     const [records, totalRecords] = await this.dataSource.getRepository(EmployeeOrmEntity).findAndCount({

@@ -5,7 +5,7 @@ import { Address } from '@domain/value-objects/address.vo';
 import { BirthDate } from '@domain/value-objects/birth-date.vo';
 import { ContractDate } from '@domain/value-objects/contract-date.vo';
 import { Test, TestingModule } from '@nestjs/testing';
-import { EmployeeQueryDto } from '@shared/dtos/employee/employee-query.dto';
+import { EmployeeQueryDto } from '@application/dtos/employee/employee-query.dto';
 import { PaginatedResponseDto } from '@shared/pagination/paginated-response.dto';
 
 describe('FindEmployeesUseCase', () => {

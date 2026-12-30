@@ -6,7 +6,7 @@ import { ContractDate } from '@domain/value-objects/contract-date.vo';
 import { DataSource, QueryFailedError } from 'typeorm';
 import { PostgresEmployeeRepository } from '@infrastructure/persistence/postgres-employee.repository';
 import { EmployeeOrmEntity } from '@infrastructure/persistence/postgres/employee.orm-entity';
-import { EmployeeQueryDto } from '@shared/dtos/employee/employee-query.dto';
+import { EmployeeQueryDto } from '@application/dtos/employee/employee-query.dto';
 
 describe('PostgresEmployeeRepository', () => {
   const employee = Employee.create(

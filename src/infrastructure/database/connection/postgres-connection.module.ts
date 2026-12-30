@@ -31,8 +31,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
           type: 'postgres',
           url: config.getOrThrow<string>('DATABASE_URL'),
           autoLoadEntities: true,
-          synchronize: false,
-          migrations: ['dist/migrations/*.js'],
+          synchronize: !isProd && config.get<boolean>('DB_SYNCHRONIZE', false),
+          migrations: ['dist/infrastructure/database/migrations/*.js'],
           migrationsRun: config.get<string>('DB_MIGRATIONS_RUN') === 'true' || isProd,
           //  ssl: sslEnabled ? { rejectUnauthorized: true } : false,
           // extra: {

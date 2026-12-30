@@ -10,6 +10,10 @@ import { ApplicationModule } from './application/application.module';
 import { InfrastructureModule } from './infrastructure/infrastructure.module';
 import { PresentationModule } from './presentation/presentation.module';
 import { HttpExceptionFilter } from './infrastructure/logging/http-exception.filter';
+import { validateEnvironment } from './shared/config/environment.validation';
+import { AuthorizationService } from './domain/service/authorization.service';
+import { JwtAuthGuard } from './infrastructure/guards/jwt-auth.guard';
+import { PermissionsGuard } from './infrastructure/guards/permissions.guard';
 
 @Module({
   imports: [
@@ -44,6 +48,7 @@ import { HttpExceptionFilter } from './infrastructure/logging/http-exception.fil
     }),
     ConfigModule.forRoot({
       isGlobal: true,
+      validate: validateEnvironment,
     }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
     ScheduleModule.forRoot(),
@@ -52,6 +57,15 @@ import { HttpExceptionFilter } from './infrastructure/logging/http-exception.fil
     PresentationModule,
   ],
   providers: [
+    AuthorizationService,
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: PermissionsGuard,
+    },
     {
       provide: APP_FILTER,
       useClass: HttpExceptionFilter,

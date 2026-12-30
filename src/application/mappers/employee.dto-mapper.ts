@@ -1,7 +1,7 @@
 import { Employee } from '@domain/entities/employee.entity';
-import { EmployeeDetailsDto } from '@shared/dtos/employee/employee-details.dto';
-import { EmployeeCompensationDto } from '@shared/dtos/employee/employee-compensation.dto';
-import { GetEmployeeDto } from '@shared/dtos/employee/get-employee.dto';
+import { EmployeeDetailsDto } from '@application/dtos/employee/employee-details.dto';
+import { EmployeeCompensationDto } from '@application/dtos/employee/employee-compensation.dto';
+import { GetEmployeeDto } from '@application/dtos/employee/get-employee.dto';
 
 export class EmployeeDtoMapper {
   static toDto(employee: Employee): GetEmployeeDto {

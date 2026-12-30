@@ -18,13 +18,13 @@ notifications after employee and compensation changes.
 
 The code is organized by responsibility:
 
-| Layer             | Responsibility                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------ |
-| `presentation/`   | HTTP controllers and API routing                                                           |
-| `application/`    | Use cases and mapping to response DTOs                                                     |
-| `domain/`         | Employee and compensation entities, value objects, domain events, and repository contracts |
-| `infrastructure/` | PostgreSQL/TypeORM, outbox processing, SMTP email, logging, and Swagger                    |
-| `shared/`         | DTOs and shared pagination types                                                           |
+| Layer             | Responsibility                                                                                                  |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| `presentation/`   | HTTP controllers and API routing                                                                                |
+| `application/`    | Use cases, application ports, and request/response DTOs                                                         |
+| `domain/`         | Employee, compensation, and access-control policies, entities, events, and domain repository contracts          |
+| `infrastructure/` | PostgreSQL/TypeORM adapters, OIDC/JWT and Redis adapters, Nest guards, outbox processing, SMTP, logging, Swagger |
+| `shared/`         | Cross-cutting configuration and shared pagination types                                                        |
 
 ### Request and notification flow
 
@@ -44,6 +44,8 @@ flowchart LR
 
 Employee creation and compensation updates do **not** send email in the HTTP request. The use case changes the domain model, and the repository saves the data and its outbox event atomically. The
 background processor later claims the message, dispatches it by event type, and acknowledges it after the email handler succeeds.
+
+The outbox is for employee and compensation domain events and their email notifications only. User-role and role-permission changes do **not** enqueue outbox messages. Role assignment and changed role-permission updates commit in PostgreSQL, then synchronously refresh the assigned or affected role's Redis permission cache. Removing a role or changing user status relies on authorization's per-request PostgreSQL state check and does not refresh the role cache. If a synchronous refresh fails, the API reports that the database change committed but the cache refresh failed; there is no authorization outbox or background retry. PostgreSQL remains authoritative.
 
 ### Persistence model
 
@@ -103,10 +105,10 @@ Dead-lettered messages currently require operator intervention; there is no API 
 
 ## API
 
-The local API listens on port `3000` by default. Interactive Swagger documentation is available at [`/api`](http://localhost:3000/api).
-All employee endpoints are versioned under `/api/v1`.
+The local API listens on port `3000` by default. Interactive Swagger documentation is available at [`/api`](http://localhost:3000/api). All employee endpoints are versioned under `/api/v1`.
 
-The API allows **60 requests per minute per client IP**. Requests over the limit receive `429 Too Many Requests`. The default limiter uses in-memory storage; deployments with multiple API instances should use a shared throttling store for a consistent limit.
+The API allows **60 requests per minute per client IP**. Requests over the limit receive `429 Too Many Requests`. The default limiter uses in-memory storage; deployments with multiple API instances
+should use a shared throttling store for a consistent limit.
 
 ### `POST /api/v1/employees`
 
@@ -216,6 +218,53 @@ Request:
 
 Allowed types: `BASE_SALARY`, `BONUS`, `ALLOWANCE`. Success: `200 OK`, returning the employee UUID as a string.
 
+### Authentication and access-control endpoints
+
+The API does not provide a login or token-issuing endpoint. Sign in through the configured OIDC provider (Zitadel) and send its **JWT access token** on protected requests:
+
+```http
+Authorization: Bearer <access-token>
+```
+
+The first successfully authenticated request creates the local user if needed. `GET /api/v1/users/me` returns that local account. A newly provisioned account has no role and therefore no permissions until an administrator assigns one.
+
+| Method   | Endpoint                        | Required permission | Success |
+| -------- | ------------------------------- | ------------------- | ------- |
+| `GET`    | `/api/v1/users/me`              | Authenticated       | `200`   |
+| `GET`    | `/api/v1/users`                 | `users:read`         | `200`   |
+| `PUT`    | `/api/v1/users/:id/role`        | `users:manage`       | `204`   |
+| `DELETE` | `/api/v1/users/:id/role`        | `users:manage`       | `204`   |
+| `PATCH`  | `/api/v1/users/:id/status`      | `users:manage`       | `204`   |
+| `GET`    | `/api/v1/roles`                 | `roles:read`         | `200`   |
+| `POST`   | `/api/v1/roles`                 | `roles:manage`       | `201`   |
+| `PUT`    | `/api/v1/roles/:id/permissions` | `roles:manage`       | `204`   |
+
+Role assignment body:
+
+```json
+{ "roleId": "role-uuid" }
+```
+
+User status body:
+
+```json
+{ "status": "active" }
+```
+
+Role creation body:
+
+```json
+{ "name": "employee_reader", "description": "Read employee records" }
+```
+
+Replace a role's permission set:
+
+```json
+{ "permissions": ["employees:read"] }
+```
+
+These mutation endpoints return `204 No Content` and no response body. Users cannot change their own role assignment or disable their own account. A `401` means the token is missing or invalid; a `403` means the authenticated user lacks the required permission or is disabled.
+
 ### Error responses
 
 Errors use a consistent JSON shape. Validation errors return `400`, missing employees return `404`, duplicate-email conflicts return `409`, and unexpected errors return `500` without exposing internal
@@ -241,6 +290,8 @@ details.
 
 - Node.js 20 or later
 - PostgreSQL
+- Redis
+- A Zitadel OIDC application that issues access tokens for this API
 - An SMTP account for email notifications
 
 ### Install and configure
@@ -249,31 +300,90 @@ details.
 npm install
 ```
 
-Create a local `.env` file with your database and SMTP settings:
+Start the local database, cache, and Zitadel stack:
+
+```bash
+docker compose up -d postgres redis zitadel-proxy
+```
+
+Create a local `.env` file with your database, SMTP, Zitadel, and Redis settings. Values below are examples; configure `OIDC_AUDIENCE` to match an audience actually issued in your API access token.
 
 ```dotenv
-DATABASE_URL=postgresql://<user>:<password>@localhost:5432/employee_compensation
+DATABASE_URL=postgresql://app_user:app_password@localhost:5432/app_db
 SMTP_HOST=<smtp-host>
 SMTP_PORT=587
 SMTP_USER=<smtp-user>
 SMTP_PASS=<smtp-password>
+
+OIDC_ISSUER=http://localhost:8080
+OIDC_AUDIENCE=employee-api
+OIDC_JWKS_URI=http://localhost:8080/oauth/v2/keys
+OIDC_ALGORITHMS=RS256
+REDIS_URL=redis://localhost:6379
+AUTHZ_PERMISSION_CACHE_TTL_SECONDS=300
+ZITADEL_MASTERKEY=MasterkeyNeedsToHave32Characters
+LOGIN_SESSION_COOKIE_SECRET=SessionCookieSecretNeedsAtLeast32Chars
+ZITADEL_POSTGRES_USER=zitadel
+ZITADEL_POSTGRES_PASSWORD=zitadel-local-password
+ZITADEL_POSTGRES_DB=zitadel
+# Optional: exact Zitadel subject allowed to receive administrator on first login
+# OIDC_BOOTSTRAP_ADMIN_SUBJECT=<zitadel-subject>
 
 # Optional
 PORT=3000
 DB_POOL_MAX=10
 NODE_ENV=development
 LOG_LEVEL=debug
+DB_MIGRATIONS_RUN=true
+# Local development only: create/update TypeORM entity tables automatically
+DB_SYNCHRONIZE=true
 ```
 
-Never commit `.env` or paste real credentials into tickets or logs. `.env` files are ignored by Git.
+These Zitadel settings and credentials are for loopback-only local development. Do not expose this Compose stack to a network or reuse its development secrets in another environment. `.env` files are
+ignored by Git. The local Zitadel console is at `http://localhost:8080/ui/console`; the official quickstart initial login is `zitadel-admin@zitadel.localhost` / `Password1!`. Change that password
+after the first login. The container and local Login UI setup follows the [official Zitadel Docker Compose guide](https://zitadel.com/docs/self-hosting/deploy/compose).
 
-### Run the API
+Create a Zitadel project and a public application using **Authorization Code with PKCE**. For Postman, register `https://oauth.pstmn.io/v1/callback` as its redirect URI. Configure the application to issue a signed JWT access token for this API; an encrypted JWE access token is not accepted. `OIDC_AUDIENCE` must match an audience in the access token exactly. `OIDC_ISSUER` must exactly match the token's issuer, and `OIDC_JWKS_URI` points to the local instance's signing-key endpoint.
+
+To request a token in Postman, choose **OAuth 2.0** and configure:
+
+| Setting | Value |
+| ------- | ----- |
+| Grant Type | Authorization Code (With PKCE) |
+| Callback URL | `https://oauth.pstmn.io/v1/callback` |
+| Auth URL | `http://localhost:8080/oauth/v2/authorize` |
+| Access Token URL | `http://localhost:8080/oauth/v2/token` |
+| Client ID | The ID generated for the Zitadel application |
+| Client Secret | Empty for a public PKCE client |
+| Code Challenge Method | `S256` |
+| Scope | `openid profile email` |
+
+After login, select **Use Token** in Postman and send the **access token** to the API. Do not send the ID token or refresh token. If Postman reuses an existing Zitadel browser session, sign out or use a private browser window to test another user.
+
+### Migrate and run the API
 
 ```bash
-npm run start:dev
+npm run build
+DB_MIGRATIONS_RUN=true npm run start:prod
 ```
 
-The application starts at `http://localhost:3000`; Swagger is at `http://localhost:3000/api`.
+The application starts at `http://localhost:3000`; Swagger is at `http://localhost:3000/api`. The authorization migration is applied on startup when `DB_MIGRATIONS_RUN=true`. In a disposable local database, `DB_SYNCHRONIZE=true` lets TypeORM create/update tables for registered entities, including the employee tables. Disable it after local setup if you want migrations to control schema changes. Never enable schema synchronization in production; the application rejects this configuration when `NODE_ENV=production`. For development, run `npm run start:dev` after starting the Compose services.
+
+### Authentication and authorization
+
+- Send a Zitadel-issued **access token** as `Authorization: Bearer <token>`. The API validates its signature against the configured JWKS and checks issuer, audience, expiration, and the configured
+  algorithm allowlist.
+- The first successful authenticated request provisions a local user identified by `(issuer, subject)` with no role by default. An administrator must assign an active role before protected resources are available.
+  `OIDC_BOOTSTRAP_ADMIN_SUBJECT` can assign the administrator role only when that exact subject's local user is first created; configure it before the user's first API request. It does not promote an already-created user.
+- Roles grant permission codes such as `employees:read` and `compensation:update`. The local permission catalog is defined in code and seeded by the migration; administrators can only assign catalog
+  entries.
+- `GET /api/v1/users/me` returns the caller's local account. User and role administration endpoints require the corresponding `users:*` or `roles:*` permission. The void mutation endpoints return `204 No Content`. Swagger's Authorize control accepts the
+  bearer access token.
+- Each protected request reads current user status, role, and permission version from PostgreSQL. Role permission sets are cached in Redis for at most 300 seconds; a cache miss or Redis outage falls
+  back to PostgreSQL. PostgreSQL failures fail closed.
+- Role permission updates commit in PostgreSQL first and increment the role's permission version only when the set changes. When permissions change, the request invalidates the prior Redis key and synchronously writes
+  the committed permission set before returning success. This flow does not use the employee outbox. If refresh fails, the API reports that the database change committed but cache refresh failed; there is no authorization event queued for retry, so verify the state before retrying the mutation.
+- Redis in Compose is a local development dependency, bound only to loopback and without persistent cache data. Production Redis should use an appropriately secured and highly available deployment.
 
 ## Tests and build
 
@@ -294,8 +404,8 @@ Do not point `TEST_DATABASE_URL` at a development or production database.
 
 ## Production considerations
 
-- The current TypeORM connection enables `synchronize: true` for development convenience. Use reviewed database migrations and disable synchronization in production.
-- The API currently has no authentication or authorization. Add access controls before exposing employee data publicly.
+- Review and apply database migrations deliberately; production startup currently runs them automatically. Employee tables are currently created from TypeORM entity metadata when local schema synchronization is enabled; add and review a migration before relying on those tables in a fresh production database.
+- Protect the API, PostgreSQL, Redis, and Zitadel credentials with deployment secrets and TLS. Production configuration requires HTTPS OIDC endpoints and a TLS Redis URL.
 - Configure and validate SMTP credentials through a secret manager or deployment environment.
 - Monitor outbox retries and dead-lettered messages; define an audited operational requeue process.
 - SMTP delivery is at-least-once and can result in duplicate emails in the crash window described above.

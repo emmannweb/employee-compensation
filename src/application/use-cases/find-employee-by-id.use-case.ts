@@ -1,7 +1,7 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { EMPLOYEE_REPOSITORY } from '@domain/tokens/employee.repository.token';
 import { IEmployeeRepository } from '@domain/repositories/employee-repository';
-import { EmployeeDetailsDto } from '@shared/dtos/employee/employee-details.dto';
+import { EmployeeDetailsDto } from '@application/dtos/employee/employee-details.dto';
 import { EmployeeDtoMapper } from '@application/mappers/employee.dto-mapper';
 
 @Injectable()

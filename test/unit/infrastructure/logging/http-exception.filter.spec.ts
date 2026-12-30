@@ -1,6 +1,7 @@
 import { ArgumentsHost, BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { PinoLogger } from 'nestjs-pino';
 import { DomainConflictError, DomainValidationError } from '@domain/errors/domain.errors';
+import { RolePermissionCacheRefreshError } from '@domain/errors/authentication.errors';
 import { HttpExceptionFilter } from '@infrastructure/logging/http-exception.filter';
 
 describe('HttpExceptionFilter', () => {
@@ -90,6 +91,23 @@ describe('HttpExceptionFilter', () => {
         message: 'An employee with this email already exists.',
       }),
     );
+  });
+
+  it('reports committed database changes when the cache refresh fails', () => {
+    filter.catch(new RolePermissionCacheRefreshError('Redis unavailable'), host);
+
+    expect(response.status).toHaveBeenCalledWith(503);
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 503,
+        message: 'The database change committed, but role permission cache refresh failed: Redis unavailable',
+        details: {
+          databaseChangeCommitted: true,
+          cacheRefresh: 'failed',
+        },
+      }),
+    );
+    expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ cacheRefreshFailure: true }), 'Unhandled request exception');
   });
 
   it('hides unexpected error details from the response and logs the exception', () => {
