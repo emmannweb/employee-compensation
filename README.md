@@ -9,8 +9,12 @@ notifications after employee and compensation changes.
 - Browse employees with pagination.
 - Add or update an employee's base salary, bonus, or allowance.
 - Validate employee and compensation input at the API and domain layers.
-- Persist domain events in an outbox in the same transaction as the employee change.
-- Process outbox messages asynchronously with leases, retries, and dead-letter tracking.
+- Authenticate requests with Zitadel-issued JWT access tokens and provision local users on first authenticated request.
+- Enforce permission-based RBAC using a registered permission catalog and route-level permission requirements.
+- Administer users, roles, role assignments, account status, and role permissions with transactional audit records.
+- Cache versioned role-permission sets in Redis, with PostgreSQL as the authority and fallback.
+- Persist employee and compensation domain events in an outbox in the same transaction as the employee change; authorization changes do not use the outbox.
+- Process employee and compensation outbox messages asynchronously with leases, retries, and dead-letter tracking.
 - Return consistent JSON error responses with request IDs where available.
 - Browse the API through Swagger.
 
