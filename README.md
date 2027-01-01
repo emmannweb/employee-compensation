@@ -1,22 +1,29 @@
-# Employee Compensation API
+# Employee & Compensation Management API
 
-A NestJS REST API for managing employee profiles and compensation updates. The project uses a layered architecture, PostgreSQL persistence through TypeORM, and a transactional outbox to send email
-notifications after employee and compensation changes.
+A NestJS REST API for managing employee profiles, compensation records, and access control. The project is organized into presentation, application, domain, and infrastructure layers. It uses PostgreSQL through TypeORM for persistence, Redis for versioned role-permission caching, and Zitadel-issued OpenID Connect (OIDC) JWT access tokens for authentication. Employee and compensation changes persist domain events to a PostgreSQL outbox in the same transaction; a background processor handles email notifications with leases and retries.
 
 ## Features
 
-- Create employees and retrieve employee details.
-- Browse employees with pagination.
-- Add or update an employee's base salary, bonus, or allowance.
-- Validate employee and compensation input at the API and domain layers.
-- Authenticate requests with Zitadel-issued JWT access tokens and provision local users on first authenticated request.
-- Enforce permission-based RBAC using a registered permission catalog and route-level permission requirements.
-- Administer users, roles, role assignments, account status, and role permissions with transactional audit records.
-- Cache versioned role-permission sets in Redis, with PostgreSQL as the authority and fallback.
-- Persist employee and compensation domain events in an outbox in the same transaction as the employee change; authorization changes do not use the outbox.
-- Process employee and compensation outbox messages asynchronously with leases, retries, and dead-letter tracking.
-- Return consistent JSON error responses with request IDs where available.
-- Browse the API through Swagger.
+### Employee & Compensation Management
+
+- **Employee profiles:** Create employees, retrieve employee details, and browse the directory using page-number and page-size pagination.
+- **Compensation records:** Add or update an employee's base salary, bonus, or allowance.
+- **Input and domain validation:** Validate requests at the API boundary and enforce business rules in domain entities.
+
+### Authentication & Access Control
+
+- **OIDC access-token validation:** Validate incoming Zitadel-issued JWT access tokens using configured signing keys, issuer, audience, expiration, and allowed algorithms. The API validates tokens; it does not issue them.
+- **Just-in-time user provisioning:** Create a local user record on the user's first successfully authenticated request. New users have no role by default unless the optional bootstrap administrator setting applies.
+- **Permission-based RBAC:** Enforce route-level permissions from the registered permission catalog.
+- **Access-control administration:** Manage users, role assignments, account status, roles, and role permissions. Administrative changes write audit records transactionally.
+- **Versioned permission cache:** Cache role-permission sets in Redis using versioned keys. On cache misses or Redis unavailability, PostgreSQL remains the source of truth and is used as the fallback.
+
+### Outbox & API Support
+
+- **Transactional event persistence:** Save employee and compensation domain events to the outbox in the same database transaction as the corresponding employee change. Access-control changes are audited transactionally but do not use the outbox.
+- **Asynchronous email processing:** Emails are processed only for employee and compensation changes that committed with an outbox event. Delivery is at least once: if the email is accepted but the worker cannot record the event as processed, a retry may send a duplicate. The processor uses worker leases, exponential-backoff retries, and dead-letter tracking.
+- **Consistent API errors:** Return structured JSON error responses, including a request ID when available.
+- **Interactive API documentation:** Explore the API through Swagger (OpenAPI).
 
 ## Architecture
 
