@@ -12,7 +12,7 @@ A NestJS REST API for managing employee profiles, compensation records, and acce
 
 ### Authentication & Access Control
 
-- **OIDC access-token validation:** Validate incoming Zitadel-issued JWT access tokens using configured signing keys, issuer, audience, expiration, and allowed algorithms. The API validates tokens; it does not issue them.
+- **OAuth 2.0 / OIDC resource server:** Accept Zitadel-issued JWT access tokens as bearer tokens. Validate their signatures against the configured JWKS endpoint and check issuer, audience, expiration, and allowed signing algorithms. The API validates access tokens; it does not issue tokens or handle login.
 - **Just-in-time user provisioning:** Create a local user record on the user's first successfully authenticated request. New users have no role by default unless the optional bootstrap administrator setting applies.
 - **Permission-based RBAC:** Enforce route-level permissions from the registered permission catalog.
 - **Access-control administration:** Manage users, role assignments, account status, roles, and role permissions. Administrative changes write audit records transactionally.
